@@ -1,0 +1,25 @@
+{
+  "name": "rsa-sci-46-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Source-backed local project management workspace for R-SA Sci 46",
+  "scripts": {
+    "build": "node build-print-preview.mjs",
+    "dev": "node server.mjs",
+    "start": "node server.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "check": "node --check server.mjs && node --check book-export.mjs && node --check api/applicants-sync.mjs && node --check public/app.js && node --check public/cloud.js && node --check public/finance.js && node --check public/expense-ledger.js && node --check public/workspace-extras.js && node --check public/signing.js && node --check public/load-coordinator.js && node --check public/task-workload.js && node --check public/project-overview.js && node --check public/task-flow.js && node --check public/planning.js && node --check public/mindmap.js && node --check public/weather.js && node --check public/calendar.js && node --check public/aar.js && node --check public/evaluation.js && node --check public/book-stepbar.js && node --check public/proposal.js && node --check public/summary.js && node --check public/book-pagination.js && node --check public/book-print.js",
+    "prebuild": "node build-data.mjs",
+    "prestart": "node build-data.mjs",
+    "predev": "node build-data.mjs",
+    "pretest": "node build-data.mjs",
+    "postinstall": "node build-data.mjs"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "docx-preview": "0.4.1"
+  }
+}

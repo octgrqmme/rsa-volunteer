@@ -1,0 +1,33 @@
+const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const isoDate=date=>[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
+const addDays=(iso,days)=>{const date=new Date(`${iso}T12:00:00`);date.setDate(date.getDate()+days);return isoDate(date)};
+const formatDay=iso=>new Intl.DateTimeFormat('th-TH',{weekday:'short',day:'numeric',month:'short'}).format(new Date(`${iso}T12:00:00`));
+const formatMonth=date=>new Intl.DateTimeFormat('th-TH',{month:'long',year:'numeric'}).format(date);
+const departmentLabel=name=>name==='ส่วนกลาง'||String(name).startsWith('ฝ่าย')?name:'ฝ่าย'+(/^[A-Za-z]/.test(String(name))?' ':'')+name;
+export const firstScheduleDate='2026-10-28';
+
+export function scheduleEvents(data){
+  let payload={};try{payload=JSON.parse(data.bookDrafts?.[0]?.payloadJson||'{}');}catch{}
+  return (payload.schedule||[]).flatMap((day,index)=>(day.rows||[]).map((row,rowIndex)=>({id:`${index}-${rowIndex}`,date:/^\d{4}-\d{2}-\d{2}$/.test(day.title)?day.title:'',time:row.time||'',title:row.activity||'',department:row.department||''})).filter(event=>event.title?.trim()&&event.date));
+}
+
+export function renderCalendar(data,{view='week',weekStart=firstScheduleDate,month=new Date(2026,9,1),campStart=firstScheduleDate,campEnd='2026-11-03',heading,addButton,icon}){
+  const events=scheduleEvents(data),tasks=data.tasks.filter(task=>!task.archived),notes=data.notes||[];
+  const departments=(data.departments||[]).filter(department=>!department.archived);
+  const dot=department=>department?`<i class="calendar-dot" style="--dot-color:var(--dept-${Math.max(0,departments.findIndex(row=>row.id===department))%10})"></i>`:'<i class="calendar-dot neutral"></i>';
+  const on=(date,collection,field)=>collection.filter(item=>item[field]===date);
+  const dayContent=(day,compact=false)=>{
+    const dayTasks=on(day,tasks,'due'),dayEvents=on(day,events,'date'),dayNotes=on(day,notes,'date');
+    return `<div class="calendar-day-head"><strong>${formatDay(day)}</strong>${day>=campStart&&day<=campEnd?'<span class="pill blue">ช่วงโครงการ</span>':''}</div><div class="calendar-dots" title="งานแยกสีตามฝ่าย">${[...new Set([...dayTasks.map(task=>task.department),...dayEvents.map(event=>event.department)].filter(Boolean))].map(dot).join('')}</div>${compact?`<small>${dayEvents.length} กิจกรรม · ${dayTasks.length} งาน · ${dayNotes.length} AAR</small>`:`<div class="calendar-agenda">${dayEvents.map(event=>`<button type="button" class="calendar-event" data-action="calendar-schedule" data-event="${esc(event.id)}" title="แก้กิจกรรมในปฏิทิน"><time>${esc(event.time)}</time>${dot(event.department)}<span>${esc(event.title)}</span></button>`).join('')}${dayTasks.map(task=>`<button class="calendar-task" data-action="edit" data-kind="tasks" data-id="${esc(task.id)}">${dot(task.department)}<span>${esc(task.title)}</span></button>`).join('')}${dayNotes.map(note=>`<button class="calendar-aar" data-action="edit" data-kind="notes" data-id="${esc(note.id)}">AAR · ${esc(note.title)}</button>`).join('')}${!dayEvents.length&&!dayTasks.length&&! dayNotes.length?'<span class="calendar-empty">ยังไม่มีรายการ</span>':''}</div><button class="calendar-add-aar" data-action="calendar-aar" data-date="${day}">+ บันทึก AAR วันนี้</button><button class="calendar-add-aar" data-action="calendar-add-event" data-date="${day}">+ เพิ่มกิจกรรม</button>`}`;
+  };
+  const weekday=['จันทร์','อังคาร','พุธ','พฤหัส','ศุกร์','เสาร์','อาทิตย์'];
+  let body;
+  if(view==='week'){
+    const days=Array.from({length:7},(_,index)=>addDays(weekStart,index));
+    body=`<div class="calendar-toolbar"><div><button class="btn compact" data-action="calendar-week" data-value="-7">‹ 7 วันก่อน</button><strong>${formatDay(days[0])} – ${formatDay(days[6])}</strong><button class="btn compact" data-action="calendar-week" data-value="7">7 วันถัดไป ›</button></div><button class="btn compact" data-action="calendar-reset">กลับสัปดาห์ค่าย</button></div><div class="calendar-week-scroll"><div class="calendar-week">${days.map(day=>`<section class="calendar-week-day">${dayContent(day)}</section>`).join('')}</div></div>`;
+  }else{
+    const first=new Date(month.getFullYear(),month.getMonth(),1),offset=(first.getDay()+6)%7,days=new Date(month.getFullYear(),month.getMonth()+1,0).getDate(),count=Math.ceil((offset+days)/7)*7;
+    body=`<div class="calendar-toolbar"><div><button class="btn compact" data-action="month" data-value="-1">‹</button><strong>${formatMonth(first)}</strong><button class="btn compact" data-action="month" data-value="1">›</button></div></div><div class="calendar-scroll"><div class="calendar-grid">${weekday.map(label=>`<div class="calendar-label">${label}</div>`).join('')}${Array.from({length:count},(_,index)=>{const day=isoDate(new Date(month.getFullYear(),month.getMonth(),index-offset+1));return `<button class="calendar-day calendar-month-day ${day.slice(0,7)!==isoDate(first).slice(0,7)?'muted':''}" data-action="calendar-open-day" data-date="${day}"><span>${Number(day.slice(-2))}</span>${dayContent(day,true)}</button>`}).join('')}</div></div>`;
+  }
+  return heading('ปฏิทิน & กำหนดการ','งานแต่ละฝ่าย กิจกรรมในเล่ม และ AAR อยู่บนเส้นเวลาเดียวกัน',`${addButton('tasks','เพิ่มงาน')}<button type="button" class="btn secondary" data-action="calendar-schedule">+ เพิ่มกิจกรรม</button>`,'PROJECT TIMELINE')+`<div class="notice muted">${icon('info')}<span>ช่วงค่าย ${formatDay(campStart)}–${formatDay(campEnd)} · แก้วันค่ายในหน้าปกเล่มและแก้กิจกรรมรายวันจากปฏิทินได้</span></div><div class="calendar-legend">${departments.map((department,index)=>`<span>${dot(department.id)}${esc(departmentLabel(department.name))}</span>`).join('')}<span><i class="calendar-dot neutral"></i>กิจกรรมจากเล่ม</span></div><section class="panel calendar-panel"><div class="panel-head"><div><h2>มุมมองเวลา</h2><small>กิจกรรมจากเล่ม ${events.length} ช่วง · งานมีกำหนด ${tasks.filter(task=>task.due).length} งาน · AAR ${notes.length} บันทึก</small></div><div class="view-switch"><button data-action="calendar-view" data-value="week" class="${view==='week'?'active':''}">7 วัน</button><button data-action="calendar-view" data-value="month" class="${view==='month'?'active':''}">รายเดือน</button></div></div>${body}</section><section class="panel section-gap"><div class="panel-head"><div><h2>งานที่ยังไม่มีวันส่ง</h2><small>รอทีมกำหนดหลังมอบหมายงาน</small></div></div><div class="calendar-undated">${tasks.filter(task=>!task.due).slice(0,5).map(task=>`<button data-action="edit" data-kind="tasks" data-id="${esc(task.id)}">${dot(task.department)}${esc(task.title)}</button>`).join('')||'<p>ทุกงานมีวันที่แล้ว</p>'}</div></section>`;
+}
